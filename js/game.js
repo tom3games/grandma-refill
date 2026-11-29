@@ -634,6 +634,7 @@ function fitCard() {
   const s = Math.min(bw / 720, bh / 1000); c.style.width = Math.floor(720 * s) + 'px'; c.style.height = Math.floor(1000 * s) + 'px'
 }
 addEventListener('resize', () => { if (!$('vResult').hidden) fitCard() })
+if (window.ResizeObserver) new ResizeObserver(() => { if (!$('vResult').hidden) fitCard() }).observe($('cardBox'))
 function loadImg(src) { return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src }) }
 // 結果: 体重計のカード（針が +kg を指す）と、ばあちゃんの書き置き
 async function drawCard(r) {
