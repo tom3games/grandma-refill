@@ -708,7 +708,7 @@ function applyLang() {
     const t = document.createElement('div'); t.innerHTML = '<b></b><span></span>'; t.querySelector('b').textContent = L(n); t.querySelector('span').textContent = L(d)
     li.append(im, t); $('howSpots').append(li)
   }
-  $('bAgain').querySelector('span').textContent = T('again'); $('bPost').textContent = T('post'); $('lMore').textContent = T('more')
+  $('bAgain').querySelector('span').textContent = T('again'); $('bPost').setAttribute('aria-label', T('post')); $('lMore').textContent = T('more')
 }
 $('bStart').onclick = begin
 $('bAgain').onclick = begin
