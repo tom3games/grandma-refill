@@ -691,7 +691,7 @@ async function drawCard(r) {
 function applyLang() {
   document.documentElement.lang = lang
   $('t1').textContent = T('title1'); $('t2').textContent = T('title2'); $('tSub').textContent = T('sub')
-  $('bStart').querySelector('span').textContent = T('start'); $('bHow').textContent = T('how'); $('bLang').textContent = T('lang')
+  $('bStart').querySelector('span').textContent = T('start'); $('bHow').setAttribute('aria-label', T('how')); $('bLang').textContent = T('lang')
   $('howH').textContent = T('how'); $('howWarn').textContent = L(GR.HOWTO.warn); $('bHowClose').querySelector('span').textContent = T('close'); $('lPrivacy').textContent = T('privacy')
   $('howCredit').textContent = 'Sounds: lonemonk (CC BY 3.0), Kenney, rubberduck and others (CC0)'
   const ruleImg = ['img/g_away.webp', 'img/g_watch.webp', 'img/d_burp.webp']
