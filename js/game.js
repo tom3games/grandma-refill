@@ -708,7 +708,7 @@ function applyLang() {
     const t = document.createElement('div'); t.innerHTML = '<b></b><span></span>'; t.querySelector('b').textContent = L(n); t.querySelector('span').textContent = L(d)
     li.append(im, t); $('howSpots').append(li)
   }
-  $('bAgain').querySelector('span').textContent = T('again'); $('bSave').textContent = T('save'); $('bPost').textContent = T('post'); $('lMore').textContent = T('more')
+  $('bAgain').querySelector('span').textContent = T('again'); $('bPost').textContent = T('post'); $('lMore').textContent = T('more')
 }
 $('bStart').onclick = begin
 $('bAgain').onclick = begin
@@ -717,7 +717,6 @@ $('bHowClose').onclick = () => show('vTitle')
 $('bLang').onclick = () => { lang = lang === 'ja' ? 'en' : 'ja'; store.set('gr_lang', lang); applyLang() }
 $('bMute').onclick = () => { muted = !muted; store.set('gr_mute', muted ? '1' : '0'); Snd.setMute(muted); $('bMute').classList.toggle('off', muted) }
 $('bMute').classList.toggle('off', muted)
-$('bSave').onclick = () => { if (window.TM) TM.share('save'); $('card').toBlob(b => { if (!b) return; const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'grandma-refill.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000) }) }
 $('bPost').onclick = () => { if (window.TM) TM.share('x') }
 
 // 初めての1回の指（教えている一文に合わせて: 運ぶ / タップ）
