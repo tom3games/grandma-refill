@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 const ROOT = import.meta.dirname
 mkdirSync(ROOT + '/shots', { recursive: true })
-const PORT = 5633
+const PORT = Number(process.env.VPORT || 5633)
 const server = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PORT) } })
 await new Promise(r => setTimeout(r, 400))
 const URL0 = `http://localhost:${PORT}/`
@@ -289,26 +289,26 @@ await t('まれな出来事: スイカ丸ごと・おじいちゃんの幽霊・
 })
 await t('英語に切り替わる（タイトル・遊び方）', async () => {
   await p.evaluate(() => { gr.dbg.G.mode = 'title'; document.querySelector('#vResult').hidden = true; document.querySelector('#vPlay').hidden = true; document.querySelector('#vTitle').hidden = false })
-  await p.click('#bLang'); const r = await p.evaluate(() => [document.querySelector('#t2').textContent, document.querySelector('#bStart').textContent, document.querySelector('#howRules').innerText])
-  await p.click('#bLang')
+  await p.click('#bLang'); await p.click('#langMenu [data-l="en"]'); const r = await p.evaluate(() => [document.querySelector('#t2').textContent, document.querySelector('#bStart').textContent, document.querySelector('#howRules').innerText])
+  await p.click('#bLang'); await p.click('#langMenu [data-l="ja"]')
   expect(r[0] === 'Refill Hell' && /eat/i.test(r[1]) && /Drag food/.test(r[2]), JSON.stringify(r))
 })
 await t('ここまでエラーなし', async () => { expect(p.errs.length === 0, p.errs.join('|')) })
 await p.close()
 
 // ---- 3サイズ × 全画面で一画面・はみ出しなし
-for (const [w, h, name] of [[360, 640, 'small'], [390, 844, 'phone'], [430, 932, 'big']]) {
-  const q = await open(browser, { viewport: { width: w, height: h } }, '?notut&seed=3')
-  const views = {}
-  views.title = await fit(q); await q.screenshot({ path: `${ROOT}/shots/fit-${name}-title.png` })
+async function sizeWalk(br, w, h, name, qs = '', extra = {}) {
+  const q = await open(br, { viewport: { width: w, height: h }, ...extra }, '?notut&seed=3' + qs)
+  const views = {}, ko = /lang=ko/.test(qs), seen = [], grab = async () => { if (ko) seen.push(await q.evaluate(() => document.body.innerText)) }
+  views.title = await fit(q); await grab(); await q.screenshot({ path: `${ROOT}/shots/fit-${name}-title.png` })
   const ov = {}; ov.title = await overflow(q)
-  await q.click('#bHow'); views.how = await fit(q); ov.how = await overflow(q); await q.screenshot({ path: `${ROOT}/shots/fit-${name}-how.png` }); await q.click('#bHowClose')
-  await q.click('#bStart'); await q.waitForTimeout(400); views.play = await fit(q); ov.play = await overflow(q)
+  await q.click('#bHow'); views.how = await fit(q); await grab(); ov.how = await overflow(q); await q.screenshot({ path: `${ROOT}/shots/fit-${name}-how.png` }); await q.click('#bHowClose')
+  await q.click('#bStart'); await q.waitForTimeout(400); views.play = await fit(q); await grab(); ov.play = await overflow(q)
   const spots = await q.evaluate(() => { const o = {}; for (const s of gr.SPOTS) o[s] = gr.spotXY(s); o.bowl = gr.bowlXY(); return o })
   await q.screenshot({ path: `${ROOT}/shots/fit-${name}-play.png` })
   await q.evaluate(() => { const d = gr.dbg; d.G.stomach = 14; d.G.caught = 2; d.G.given = { dog: 4, kid: 9, uncle: 3, altar: 5, vase: 2 }; d.finish('time'); d.G.endT = 3 })
   await q.waitForFunction(() => !document.querySelector('#vResult').hidden); await q.waitForTimeout(500)
-  views.result = await fit(q); ov.result = await overflow(q); await q.screenshot({ path: `${ROOT}/shots/fit-${name}-result.png` })
+  views.result = await fit(q); await grab(); ov.result = await overflow(q); await q.screenshot({ path: `${ROOT}/shots/fit-${name}-result.png` })
   for (const [v, r] of Object.entries(views)) await t(`一画面に収まる ${name} ${w}x${h} ${v}`, async () => { expect(!r.over.length, JSON.stringify(r)) })
   for (const [v, o] of Object.entries(ov)) await t(`はみ出しなし ${name} ${v}`, async () => { expect(o.sw <= o.W && !o.bad.length, JSON.stringify(o)) })
   await t(`隠し場所が画面内・お茶碗とベルトに重ならない ${name}`, async () => {
@@ -316,12 +316,34 @@ for (const [w, h, name] of [[360, 640, 'small'], [390, 844, 'phone'], [430, 932,
     return spots
   })
   await t(`${name}: エラーなし`, async () => { expect(!q.errs.length, q.errs.join('|')) })
+  if (ko) await t(`${name}: 韓国語の全画面（タイトル・遊び方・食卓・結果・X の文）にかな・漢字・「」が残らない`, async () => {
+    seen.push(await q.evaluate(() => { const out = []; for (const id of ['vTitle', 'how']) { const e = document.getElementById(id); if (e) { const h = e.hidden; e.hidden = false; out.push(e.innerText); e.hidden = h } } out.push(decodeURIComponent(document.getElementById('bPost').href || ''), document.getElementById('bLang').textContent); return out.join(' ') }))
+    const bad = seen.filter(x => /[ぁ-んァ-ヶ一-龠「」]/.test(x)).map(x => x.match(/.{0,20}[ぁ-んァ-ヶ一-龠「」].{0,20}/)[0]); expect(!bad.length && /[가-힣]/.test(seen.join('')), bad.join(' / '))
+  })
   await q.close()
 }
+for (const [w, h, name] of [[360, 640, 'small'], [390, 844, 'phone'], [430, 932, 'big']]) await sizeWalk(browser, w, h, name)
+await sizeWalk(browser, 360, 640, 'ko-small', '&lang=ko')
+await t('韓国語: おばあちゃんのせりふ・隠し場所・称号・UI の [日本語, 英語] が全部辞書にある', async () => {
+  const q = await open(browser); const r = await q.evaluate(() => { const bad = [], JP = /[ぁ-んァ-ヶ一-龠「」]/; const w = o => { if (Array.isArray(o) && o.length === 2 && typeof o[0] === 'string' && typeof o[1] === 'string' && JP.test(o[0])) { const k = GRKO[o[0]]; if (!k || JP.test(k)) bad.push(o[0]); return } if (o && typeof o === 'object') for (const k in o) w(o[k]) }; w(GR); return bad }); await q.close()
+  expect(!r.length, r.join(' / '))
+})
+await t('韓国語: ?lang=ko と韓国語の端末は韓国語で開く・言語ボタンで3つから選べる・外を押すと閉じる', async () => {
+  const a = await open(browser, { locale: 'ko-KR' }); await a.waitForTimeout(800); const k1 = await a.evaluate(() => [document.documentElement.lang, document.querySelector('#bStart').textContent, document.querySelector('#bLang').textContent]); await a.close()
+  const b = await open(browser, {}, '?lang=ko'); await b.waitForTimeout(800)
+  const k2 = await b.evaluate(() => document.documentElement.lang)
+  const seq = []; for (const l of ['ja', 'en', 'ko']) { await b.click('#bLang'); const op = await b.evaluate(() => !document.querySelector('#langMenu').hidden); await b.click(`#langMenu [data-l="${l}"]`); seq.push(await b.evaluate(() => document.documentElement.lang) + (op ? '' : '-menu-not-open')) }
+  await b.click('#bLang'); { const r = await b.evaluate(() => { const e = document.querySelector('#bStart').getBoundingClientRect(); return { x: e.left + e.width / 2, y: e.top + e.height / 2 } }); await b.mouse.click(r.x, r.y) } const closed = await b.evaluate(() => [document.querySelector('#langMenu').hidden, gr.dbg.G.mode]); if (!closed[0] || closed[1] !== 'title') seq.push('outside-tap:' + closed)
+  await b.click('#bLang'); await b.waitForTimeout(100); await b.screenshot({ path: ROOT + '/shots/v-langmenu.png' })
+  await b.close()
+  expect(k1[0] === 'ko' && /[가-힣]/.test(k1[1]) && k1[2] === '한국' && k2 === 'ko' && seq.join() === 'ja,en,ko', JSON.stringify({ k1, k2, seq })); return { k1, seq }
+})
 await browser.close()
 
 // ---- WebKit（iPhone 相当）: タッチで一口、指で運ぶ
-const wb = await webkit.launch(), wp = await open(wb, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, '?notut&seed=9')
+const wb = await webkit.launch()
+await sizeWalk(wb, 390, 844, 'webkit-ko', '&lang=ko', { isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
+const wp = await open(wb, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, '?notut&seed=9')
 await t('WebKit: 始めるをタップ→タップで一口食べられる', async () => {
   const b = await wp.evaluate(() => { const r = document.querySelector('#bStart').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })
   await wp.touchscreen.tap(b.x, b.y); await wp.waitForTimeout(300)

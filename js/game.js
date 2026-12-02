@@ -10,8 +10,21 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const lerp = (a, b, k) => a + (b - a) * k
 const ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k)
 const store = { get(k) { try { return localStorage.getItem(k) } catch (e) { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch (e) {} } }
-let lang = store.get('gr_lang') || ((navigator.language || 'ja').toLowerCase().startsWith('ja') ? 'ja' : 'en')
-const L = p => p ? p[lang === 'en' ? 1 : 0] : ''
+// 言語: ?lang=ko などで固定して開ける。無ければ保存値、無ければ端末の言語（2026-12-02 韓国語版）。韓国語は [日本語, 英語] の日本語を鍵に ko.js の辞書を引く
+const LANGS = ['ja', 'en', 'ko'], LANG_LABEL = { ja: 'JA', en: 'EN', ko: '한국' }
+let lang = (() => { const q = (new URLSearchParams(location.search).get('lang') || '').slice(0, 2), v = store.get('gr_lang'), n = (navigator.language || 'ja').toLowerCase(); return LANGS.includes(q) ? q : LANGS.includes(v) ? v : n.startsWith('ja') ? 'ja' : n.startsWith('ko') ? 'ko' : 'en' })()
+const L = p => p ? (lang === 'ko' ? ((window.GRKO || {})[p[0]] ?? p[1]) : p[lang === 'en' ? 1 : 0]) : ''
+// 言語: ボタンで3つの一覧を開いて選ぶ。外を押すと閉じ、その1回は下に通さない（2026-12-02）
+const LANG_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;margin-right:4px;fill:none;stroke:currentColor;stroke-width:2;flex:none;vertical-align:middle"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>'
+function langMenu(open) { const m = document.getElementById('langMenu'), b = document.getElementById('bLang'); m.hidden = !open; b.setAttribute('aria-expanded', String(open)); if (!open) return; const r = b.getBoundingClientRect(), mh = m.offsetHeight, mw = m.offsetWidth; let top = r.bottom + 6; if (top + mh > innerHeight - 4) top = Math.max(4, r.top - mh - 6); m.style.top = Math.round(top) + 'px'; if (r.right - mw < 4) { m.style.left = Math.round(Math.max(4, r.left)) + 'px'; m.style.right = 'auto' } else { m.style.right = Math.max(4, Math.round(innerWidth - r.right)) + 'px'; m.style.left = 'auto' } }
+function langButton() { document.getElementById('bLang').innerHTML = LANG_ICON + LANG_LABEL[lang]; document.querySelectorAll('#langMenu [data-l]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.l === lang))) }
+function bindLangMenu(pick) {
+  document.getElementById('bLang').addEventListener('click', e => { e.stopPropagation(); langMenu(document.getElementById('langMenu').hidden) })
+  document.querySelectorAll('#langMenu [data-l]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); langMenu(false); pick(b.dataset.l) }))
+  const shut = e => { const m = document.getElementById('langMenu'); if (m.hidden || e.target.closest('#langMenu,#bLang')) return; if (e.type === 'click') langMenu(false); e.preventDefault(); e.stopPropagation() }
+  for (const ev of ['pointerdown', 'mousedown', 'touchstart', 'click']) document.addEventListener(ev, shut, { capture: true, passive: false })
+}
+
 const T = k => L(GR.T[k])
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
 const params = new URLSearchParams(location.search)
@@ -625,7 +638,7 @@ async function showResult() {
   if (window.TM) TM.end(r.points, !r.ko)
   await drawCard(r)
   fitCard()
-  const text = (lang === 'en' ? `Grandma's house: +${r.kg}kg. "${r.title}" #GrandmaRefill` : `おばあちゃん家で +${r.kg}kg。「${r.title}」 #おかわり地獄`)
+  const text = (lang === 'en' ? `Grandma's house: +${r.kg}kg. "${r.title}" #GrandmaRefill` : lang === 'ko' ? `할머니 집에서 +${r.kg}kg. “${r.title}” #한그릇더지옥` : `おばあちゃん家で +${r.kg}kg。「${r.title}」 #おかわり地獄`)
   $('bPost').href = 'https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent('https://tom3games.github.io/grandma-refill/')
   window.__lastResult = r
 }
@@ -639,8 +652,8 @@ function loadImg(src) { return new Promise(r => { const i = new Image(); i.onloa
 // 結果: 体重計のカード（針が +kg を指す）と、ばあちゃんの書き置き
 async function drawCard(r) {
   const c = $('card'), x = c.getContext('2d'), W = 720, H = 1000
-  try { await document.fonts.load('40px "Zen Kurenaido"') } catch (e) {}
-  const hand = '"Zen Kurenaido", "Hiragino Maru Gothic ProN", sans-serif', ui = '"Kosugi Maru", "Hiragino Maru Gothic ProN", sans-serif'
+  try { await document.fonts.load('40px "Zen Kurenaido"'); if (lang === 'ko') await Promise.all([document.fonts.load('700 40px "Gaegu"', '할머니'), document.fonts.load('400 40px "Jua"', '할머니')]) } catch (e) {}
+  const hand = '"Zen Kurenaido", "Gaegu", "Hiragino Maru Gothic ProN", sans-serif', ui = '"Kosugi Maru", "Jua", "Hiragino Maru Gothic ProN", sans-serif'
   // 脱衣所の床（クッションフロア）
   x.fillStyle = '#d8cdb6'; x.fillRect(0, 0, W, H)
   for (let i = 0; i < 12; i++) for (let j = 0; j < 16; j++) { x.fillStyle = (i + j) % 2 ? 'rgba(120,100,70,.08)' : 'rgba(255,255,255,.08)'; x.fillRect(i * 60, j * 60 + 20, 60, 60) }
@@ -671,7 +684,7 @@ async function drawCard(r) {
   x.fillText(r.title, W / 2, 640)
   // 誰がどれだけ食べてくれたか（1行）
   const g = r.given
-  const line = lang === 'en' ? `Dog ${g.dog} · Cousin ${g.kid} · Uncle ${g.uncle} · Ancestor ${g.altar} · Vase ${g.vase} · Caught ${r.caught}` : `ポチ${g.dog} いとこ${g.kid} おじさん${g.uncle} ご先祖${g.altar} 花びん${g.vase} / 見つかった${r.caught}回`
+  const line = lang === 'ko' ? `바둑이 ${g.dog} · 사촌 ${g.kid} · 삼촌 ${g.uncle} · 조상님 ${g.altar} · 꽃병 ${g.vase} / 들킨 횟수 ${r.caught}번` : lang === 'en' ? `Dog ${g.dog} · Cousin ${g.kid} · Uncle ${g.uncle} · Ancestor ${g.altar} · Vase ${g.vase} · Caught ${r.caught}` : `ポチ${g.dog} いとこ${g.kid} おじさん${g.uncle} ご先祖${g.altar} 花びん${g.vase} / 見つかった${r.caught}回`
   x.font = `24px ${ui}`; x.fillStyle = '#5a4c3a'; let ls = 24; while (x.measureText(line).width > 660 && ls > 16) { ls--; x.font = `${ls}px ${ui}` } x.fillText(line, W / 2, 690)
   // ばあちゃんの書き置き（チラシの裏）
   x.save(); x.translate(250, 840); x.rotate(-0.05)
@@ -679,19 +692,19 @@ async function drawCard(r) {
   x.fillStyle = '#fffdf8'; x.fillRect(-200, -104, 400, 200)
   x.fillStyle = '#2a2118'; x.font = `38px ${hand}`; x.textAlign = 'center'
   L(GR.NOTE).split('\n').forEach((s, i) => x.fillText(s, 0, -36 + i * 56))
-  x.font = `24px ${hand}`; x.textAlign = 'right'; x.fillText(lang === 'en' ? '- Grandma' : 'ばあちゃんより', 180, 76)
+  x.font = `24px ${hand}`; x.textAlign = 'right'; x.fillText(lang === 'en' ? '- Grandma' : lang === 'ko' ? '할머니가' : 'ばあちゃんより', 180, 76)
   x.restore()
   const bye = await loadImg('img/g_bye.webp'), ph = await loadImg('img/' + (r.given.altar >= 4 ? 'p2' : r.given.altar >= 2 ? 'p1' : 'p0') + '.webp')
   if (bye) { const h = 270, w = bye.width / bye.height * h; x.drawImage(bye, 690 - w, 990 - h, w, h) }
   if (ph) { const h = 120, w = ph.width / ph.height * h; x.save(); x.translate(610, 92); x.rotate(0.06); x.drawImage(ph, -w / 2, -h / 2, w, h); x.restore() }
-  x.font = `20px ${ui}`; x.fillStyle = 'rgba(60,50,40,.55)'; x.textAlign = 'left'; x.fillText(lang === 'en' ? "Grandma's House: Refill Hell" : 'おばあちゃん家のおかわり地獄', 24, 40)
+  x.font = `20px ${ui}`; x.fillStyle = 'rgba(60,50,40,.55)'; x.textAlign = 'left'; x.fillText(lang === 'en' ? "Grandma's House: Refill Hell" : lang === 'ko' ? '할머니 집의 한 그릇 더 지옥' : 'おばあちゃん家のおかわり地獄', 24, 40)
 }
 
 // ============================================================ ボタン
 function applyLang() {
   document.documentElement.lang = lang
   $('t1').textContent = T('title1'); $('t2').textContent = T('title2'); $('tSub').textContent = T('sub')
-  $('bStart').querySelector('span').textContent = T('start'); $('bHow').setAttribute('aria-label', T('how')); $('bLang').textContent = T('lang')
+  $('bStart').querySelector('span').textContent = T('start'); $('bHow').setAttribute('aria-label', T('how')); langButton()
   $('howH').textContent = T('how'); $('howWarn').textContent = L(GR.HOWTO.warn); $('bHowClose').querySelector('span').textContent = T('close'); $('lPrivacy').textContent = T('privacy')
   $('howCredit').textContent = 'Sounds: lonemonk (CC BY 3.0), Kenney, rubberduck and others (CC0)'
   const ruleImg = ['img/g_away.webp', 'img/g_watch.webp', 'img/d_burp.webp']
@@ -715,7 +728,7 @@ $('bStart').onclick = begin
 $('bAgain').onclick = begin
 $('bHow').onclick = () => { firstTouch(); show('vHow') }
 $('bHowClose').onclick = () => show('vTitle')
-$('bLang').onclick = () => { lang = lang === 'ja' ? 'en' : 'ja'; store.set('gr_lang', lang); applyLang() }
+bindLangMenu(l => { lang = l; store.set('gr_lang', lang); applyLang() })
 $('bMute').onclick = () => { muted = !muted; store.set('gr_mute', muted ? '1' : '0'); Snd.setMute(muted); $('bMute').classList.toggle('off', muted) }
 $('bMute').classList.toggle('off', muted)
 $('bPost').onclick = () => { if (window.TM) TM.share('x') }
